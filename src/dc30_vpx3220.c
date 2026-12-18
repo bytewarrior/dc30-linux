@@ -843,4 +843,4 @@ module_i2c_driver(vpx3220_driver);
 MODULE_DESCRIPTION("Micronas/ITT VPX3220A video decoder driver");
 MODULE_AUTHOR("bytewarrior");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("1.0.0");
+MODULE_VERSION("1.0.1");

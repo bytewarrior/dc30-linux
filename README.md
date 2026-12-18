@@ -17,7 +17,7 @@ its design.
 
 ## Status
 
-**Version 1.0.0.** The driver and the application are in daily use for
+**Version 1.0.1.** The driver and the application are in daily use for
 digitizing tapes. Tested with PAL from a VCR on S-Video, on a board of
 revision 601694-6.0 behind a PCIe-to-PCI bridge. Recordings of more than an
 hour run without gaps and with the sound in sync at the end.
@@ -83,22 +83,35 @@ window.
 
 - A miro DC30 or DC30 plus in a PCI slot. A PCIe-to-PCI bridge (on the
   board or as an adapter card) works.
-- Linux with kernel headers and DKMS. The packages are built for
-  **Ubuntu 24.04 / Linux Mint 22** (amd64). On other distributions, build
-  from source.
+- Linux with kernel headers and DKMS. Packages (amd64) are built for the
+  Ubuntu releases below; Linux Mint follows Ubuntu. On other distributions,
+  build from source.
+
+  | System | dc30-capture package |
+  | --- | --- |
+  | Ubuntu 24.04, Linux Mint 22.x | `dc30-capture_<version>_ubuntu24.04_amd64.deb` |
+  | Ubuntu 26.04, Linux Mint 27 | `dc30-capture_<version>_ubuntu26.04_amd64.deb` |
+
+  dc30-capture links against the FFmpeg and Qt libraries of the system, so
+  it is built once per release; `dc30-dkms` (the driver) is the same for
+  all. Releases are supported as long as Ubuntu supports them.
 - For dc30-capture: Qt 6, ALSA and FFmpeg libraries.
 
 ## Installation
 
 ### From the release packages
 
-Download both `.deb` files from the
+Download `dc30-dkms` and the `dc30-capture` package for your system (see
+the table above) from the
 [latest release](https://github.com/bytewarrior/dc30-linux/releases/latest) and
-install them:
+install them, for example on Ubuntu 24.04 / Linux Mint 22.x:
 
 ```sh
-sudo apt install ./dc30-dkms_1.0.0_all.deb ./dc30-capture_1.0.0_amd64.deb
+sudo apt install ./dc30-dkms_1.0.1_all.deb ./dc30-capture_1.0.1_ubuntu24.04_amd64.deb
 ```
+
+After a distribution upgrade (say Mint 22 to 27), install the package of
+the new release. The old one stops working because its libraries are gone.
 
 `dc30-dkms` installs the driver sources, and DKMS builds the modules for
 every installed kernel, also after kernel updates. With Secure Boot, DKMS
@@ -116,9 +129,9 @@ sudo modprobe dc30
 Driver (needs the kernel headers and `dkms`):
 
 ```sh
-sudo mkdir -p /usr/src/dc30-1.0.0
-sudo cp src/*.c src/*.h src/Makefile src/dkms.conf /usr/src/dc30-1.0.0/
-sudo dkms install dc30/1.0.0
+sudo mkdir -p /usr/src/dc30-1.0.1
+sudo cp src/*.c src/*.h src/Makefile src/dkms.conf /usr/src/dc30-1.0.1/
+sudo dkms install dc30/1.0.1
 sudo modprobe dc30        # also loads dc30_vpx3220
 ```
 
@@ -134,8 +147,10 @@ sudo cmake --install app/build
 
 `dc30-metadump`: `make -C tools`.
 
-The Debian packages themselves are built by `packaging/build-debs.sh 1.0.0`
-(needs `dpkg-dev` and [nfpm](https://nfpm.goreleaser.com)).
+The Debian packages themselves are built by `packaging/build-debs.sh 1.0.1`
+(needs `dpkg-dev` and [nfpm](https://nfpm.goreleaser.com)), once per target
+release and on that release; `DC30_DISTRO=ubuntu26.04` names the target
+(default: from `/etc/os-release`).
 
 ## Usage
 

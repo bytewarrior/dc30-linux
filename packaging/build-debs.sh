@@ -5,6 +5,13 @@
 #
 #   packaging/build-debs.sh <version> [<output dir>]
 #
+# dc30-capture links against the FFmpeg and Qt libraries of the system it
+# is built on, and their sonames change between distribution releases. So
+# run the script once per target release, on that release. The package
+# version then carries the target ("1.0.1-1~ubuntu24.04") and so does the
+# file name; the target comes from DC30_DISTRO (e.g. ubuntu24.04), or from
+# /etc/os-release. dc30-dkms is the same for every release.
+#
 # <version> must match PACKAGE_VERSION in src/dkms.conf and the project
 # version in app/CMakeLists.txt. Needs cmake, the build dependencies of
 # dc30-capture, dpkg-dev (dpkg-shlibdeps) and nfpm. Used by the release
@@ -17,6 +24,15 @@ OUT=$(realpath -m "${2:-$ROOT/dist}")
 WORK=$ROOT/build-pkg
 
 die() { echo "build-debs: $*" >&2; exit 1; }
+
+# ---- target distribution ----
+DISTRO=${DC30_DISTRO:-}
+if [ -z "$DISTRO" ]; then
+	DISTRO=$(. /etc/os-release && echo "${ID:-linux}${VERSION_ID:-}")
+fi
+case $DISTRO in
+*[!a-z0-9.]* | "") die "DC30_DISTRO must be lower case letters, digits and dots: '$DISTRO'" ;;
+esac
 
 # ---- versions must agree ----
 dkms_ver=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' "$ROOT/src/dkms.conf")
@@ -79,10 +95,14 @@ dep_lines=$(echo "$deps" | tr ',' '\n' | sed 's/^ *//; s/^/  - /')
 awk -v deps="$dep_lines" '{ print } /^depends:$/ { print deps }' \
 	"$ROOT/packaging/nfpm-capture.yaml" |
 	sed -e "s|@VERSION@|$VERSION|g" -e "s|@STAGE@|$STAGE|g" \
-	> "$WORK/nfpm-capture.yaml"
+	-e "s|@DISTRO@|$DISTRO|g" > "$WORK/nfpm-capture.yaml"
 
-nfpm package -f "$WORK/nfpm-dkms.yaml" -p deb -t "$OUT/"
-nfpm package -f "$WORK/nfpm-capture.yaml" -p deb -t "$OUT/"
+# The "~" in the package version does not survive in a GitHub release
+# asset name, so the file names carry the target after the version.
+nfpm package -f "$WORK/nfpm-dkms.yaml" -p deb \
+	-t "$OUT/dc30-dkms_${VERSION}_all.deb"
+nfpm package -f "$WORK/nfpm-capture.yaml" -p deb \
+	-t "$OUT/dc30-capture_${VERSION}_${DISTRO}_amd64.deb"
 
 rm -rf "$WORK"
 ls -l "$OUT"/*.deb

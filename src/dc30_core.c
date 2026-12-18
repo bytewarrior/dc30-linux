@@ -433,4 +433,4 @@ MODULE_SOFTDEP("pre: dc30_vpx3220");
 MODULE_AUTHOR("bytewarrior");
 MODULE_DESCRIPTION("miro DC30 video capture driver (V4L2 + ALSA)");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("1.0.0");
+MODULE_VERSION("1.0.1");

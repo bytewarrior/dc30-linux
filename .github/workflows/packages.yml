@@ -1,0 +1,128 @@
+# Build and test the Debian packages for every supported Ubuntu release.
+# Called by build.yml (every push and pull request) and release.yml (tags).
+#
+# dc30-capture links against the FFmpeg and Qt libraries of the system it
+# is built on, and their sonames change between Ubuntu releases, so it is
+# built once per release inside a container of that release. Linux Mint
+# follows Ubuntu: Mint 22.x = Ubuntu 24.04, Mint 27 = Ubuntu 26.04.
+# dc30-dkms (driver sources) is the same everywhere; the "primary" leg
+# provides it.
+#
+# To support another release, add an entry to both matrices below.
+name: Packages
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version to build, with or without a leading "v"; empty: PACKAGE_VERSION of src/dkms.conf'
+        type: string
+        default: ""
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+  NFPM_VERSION: "2.43.0"
+
+jobs:
+  build:
+    name: build (${{ matrix.distro }})
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu24.04
+            image: ubuntu:24.04
+            headers: linux-headers-generic linux-headers-generic-hwe-24.04
+            primary: true
+          - distro: ubuntu26.04
+            image: ubuntu:26.04
+            headers: linux-headers-generic
+            primary: false
+    env:
+      DC30_DISTRO: ${{ matrix.distro }}
+      REQUESTED_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential cmake pkgconf dpkg-dev \
+            ${{ matrix.headers }} \
+            qt6-base-dev qt6-tools-dev qt6-l10n-tools \
+            libasound2-dev libavcodec-dev libavformat-dev libswresample-dev
+          curl -sSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_amd64.deb" -o /tmp/nfpm.deb
+          apt-get install -y /tmp/nfpm.deb
+
+      - uses: actions/checkout@v4
+
+      # Against Ubuntu's generic kernels of this release (24.04: the
+      # release kernel and the newer HWE one). The runner's own Azure
+      # kernel has no sound support, hence the headers from above.
+      - name: Build kernel modules
+        run: |
+          for kdir in /usr/src/linux-headers-*-generic; do
+            echo "::group::$kdir"
+            make -C src KDIR="$kdir"
+            make -C src KDIR="$kdir" clean
+            echo "::endgroup::"
+          done
+
+      - name: Build packages
+        run: |
+          # v1.0.1 -> 1.0.1 (Debian versions must not start with "v")
+          version=${REQUESTED_VERSION#v}
+          if [ -z "$version" ]; then
+            version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' src/dkms.conf)
+          fi
+          packaging/build-debs.sh "$version" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.distro }}
+          path: dist/dc30-capture_*.deb
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.primary
+        with:
+          name: packages-dkms
+          path: dist/dc30-dkms_*.deb
+          if-no-files-found: error
+
+  # Install the package in a clean container of its release: the
+  # dependencies must resolve, and the program must start.
+  install-test:
+    name: install (${{ matrix.distro }})
+    needs: build
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu24.04
+            image: ubuntu:24.04
+          - distro: ubuntu26.04
+            image: ubuntu:26.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-${{ matrix.distro }}
+          path: pkg
+
+      - name: Install the package
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ./pkg/dc30-capture_*.deb
+
+      - name: Check libraries and start the program
+        run: |
+          for bin in dc30-capture dc30-metadump; do
+            if ldd "/usr/bin/$bin" | grep 'not found'; then
+              echo "::error::$bin has unresolved libraries"
+              exit 1
+            fi
+          done
+          QT_QPA_PLATFORM=offscreen dc30-capture --help

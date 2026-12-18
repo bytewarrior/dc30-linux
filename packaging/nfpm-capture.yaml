@@ -1,10 +1,13 @@
 # Recording application and metadata tool. build-debs.sh replaces
-# @VERSION@ and @STAGE@ and adds the shared library dependencies that
+# @VERSION@, @DISTRO@ and @STAGE@ and adds the shared library dependencies that
 # dpkg-shlibdeps finds below "depends:".
 name: dc30-capture
 arch: amd64
 platform: linux
 version: "@VERSION@"
+# "1.0.1-1~ubuntu24.04": a package built for a later release sorts higher,
+# so upgrading the distribution upgrades the package.
+release: "1~@DISTRO@"
 section: video
 priority: optional
 maintainer: "bytewarrior <1134981+bytewarrior@users.noreply.github.com>"
